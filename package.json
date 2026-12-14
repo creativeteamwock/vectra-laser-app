@@ -1,0 +1,16 @@
+{
+  "name": "vectra-laser-mapper",
+  "version": "2.0.0",
+  "description": "VECTRA Laser Mapper - LightElf BLE Android App",
+  "scripts": {
+    "sync": "npx cap sync android"
+  },
+  "dependencies": {
+    "@capacitor-community/bluetooth-le": "^6.0.1",
+    "@capacitor/android": "^6.1.2",
+    "@capacitor/core": "^6.1.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.1.2"
+  }
+}
