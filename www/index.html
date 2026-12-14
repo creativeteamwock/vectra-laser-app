@@ -1,0 +1,2296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<title>VECTRA // Laser Mapper v2</title>
+<style>
+  :root {
+    --bg: #090b10;
+    --panel: #11151e;
+    --panel-2: #181e2b;
+    --border: #252e42;
+    --text: #eef2ff;
+    --muted: #8b96b0;
+    --accent: #38bdf8;
+    --accent-2: #22c55e;
+    --danger: #ef4444;
+    --warn: #f59e0b;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    overflow: hidden; user-select: none;
+  }
+  #app {
+    display: flex; flex-direction: column;
+    width: 100%; height: 100%;
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  /* Header */
+  header {
+    height: 52px; min-height: 52px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 12px; gap: 8px; z-index: 20;
+  }
+  .brand {
+    display: flex; align-items: center; gap: 8px;
+    font-weight: 800; font-size: 14px; letter-spacing: 0.06em;
+    white-space: nowrap;
+  }
+  .brand span.dot {
+    width: 9px; height: 9px; border-radius: 50%;
+    background: var(--accent); box-shadow: 0 0 10px var(--accent);
+  }
+  .telemetry {
+    display: flex; align-items: center; gap: 6px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px; color: var(--muted);
+    background: var(--bg); padding: 4px 8px; border-radius: 6px;
+    border: 1px solid var(--border);
+  }
+  .telemetry b { color: var(--text); }
+  .telemetry b.warn { color: var(--warn); }
+  .telemetry b.ok { color: var(--accent-2); }
+  .hdr-actions { display: flex; align-items: center; gap: 6px; }
+  .pill {
+    height: 32px; padding: 0 10px; border-radius: 999px;
+    font-size: 11px; font-weight: 700; border: 1px solid var(--border);
+    background: var(--panel-2); color: var(--muted);
+    display: inline-flex; align-items: center; gap: 5px; cursor: pointer;
+  }
+  .pill.connected { border-color: rgba(34,197,94,0.5); color: #86efac; background: rgba(34,197,94,0.12); }
+  .pill.sim { border-color: rgba(56,189,248,0.5); color: #7dd3fc; background: rgba(56,189,248,0.12); }
+  .btn-blackout {
+    height: 34px; padding: 0 11px; border-radius: 8px;
+    font-size: 11px; font-weight: 800; letter-spacing: 0.04em;
+    border: 1px solid rgba(239,68,68,0.55);
+    background: rgba(239,68,68,0.16); color: #fca5a5;
+    cursor: pointer;
+  }
+  .btn-blackout.active {
+    background: var(--danger); color: #fff;
+    box-shadow: 0 0 14px rgba(239,68,68,0.7);
+  }
+
+  /* Main Workspace */
+  .workspace {
+    flex: 1; display: flex; flex-direction: column; min-height: 0;
+  }
+  @media (min-width: 900px) {
+    .workspace { flex-direction: row-reverse; }
+  }
+
+  /* Viewport */
+  .viewport-wrap {
+    position: relative;
+    flex: 0 0 50%; min-height: 240px;
+    background: #05070a;
+    border-bottom: 1px solid var(--border);
+    overflow: hidden;
+  }
+  @media (min-width: 900px) {
+    .viewport-wrap { flex: 1; height: 100%; border-bottom: none; border-left: 1px solid var(--border); }
+  }
+  #camVideo {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: cover; display: none; opacity: 0.65;
+  }
+  #stage {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    touch-action: none; display: block;
+  }
+  .canvas-hud-top {
+    position: absolute; top: 10px; left: 10px; right: 10px;
+    display: flex; justify-content: space-between; align-items: center;
+    pointer-events: none; gap: 8px;
+  }
+  .mode-pill-group {
+    pointer-events: auto;
+    display: inline-flex; background: rgba(17,21,30,0.88);
+    backdrop-filter: blur(8px);
+    border: 1px solid var(--border); border-radius: 999px; padding: 3px; gap: 2px;
+  }
+  .mode-pill-group button {
+    height: 30px; padding: 0 11px; border: none; border-radius: 999px;
+    background: transparent; color: var(--muted);
+    font-size: 11px; font-weight: 700; cursor: pointer;
+  }
+  .mode-pill-group button.active {
+    background: var(--accent); color: #041019;
+  }
+  .hud-badge {
+    background: rgba(17,21,30,0.86); border: 1px solid var(--border);
+    padding: 5px 9px; border-radius: 7px; font-size: 11px; color: var(--muted);
+  }
+  .canvas-hud-bottom {
+    position: absolute; bottom: 8px; left: 10px; right: 10px;
+    display: flex; justify-content: space-between; align-items: center;
+    pointer-events: none; font-size: 11px; color: var(--muted);
+  }
+
+  /* Control Sheet */
+  .controls-wrap {
+    flex: 1; display: flex; flex-direction: column; min-height: 0;
+    background: var(--panel);
+  }
+  @media (min-width: 900px) {
+    .controls-wrap { flex: 0 0 410px; max-width: 410px; height: 100%; }
+  }
+  .tabs {
+    display: grid; grid-template-columns: repeat(5, 1fr);
+    background: var(--bg); border-bottom: 1px solid var(--border);
+    min-height: 44px;
+  }
+  .tab-btn {
+    border: none; background: transparent; color: var(--muted);
+    font-size: 11px; font-weight: 700; cursor: pointer;
+    border-bottom: 2px solid transparent; padding: 0 4px;
+  }
+  .tab-btn.active {
+    color: var(--accent); border-bottom-color: var(--accent);
+    background: rgba(56,189,248,0.06);
+  }
+  .tab-body {
+    flex: 1; overflow-y: auto; padding: 12px;
+    display: flex; flex-direction: column; gap: 12px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .tab-pane { display: none; flex-direction: column; gap: 12px; }
+  .tab-pane.active { display: flex; }
+
+  /* Cards & Controls */
+  .card {
+    background: var(--panel-2); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 11px;
+    display: flex; flex-direction: column; gap: 9px;
+  }
+  .card-title {
+    font-size: 11px; font-weight: 800; text-transform: uppercase;
+    letter-spacing: 0.06em; color: var(--muted);
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  button.btn, label.btn {
+    min-height: 40px; padding: 0 12px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--bg);
+    color: var(--text); font-size: 12px; font-weight: 600;
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    cursor: pointer; text-align: center;
+  }
+  button.btn.primary {
+    background: var(--accent); color: #041019; border-color: var(--accent); font-weight: 800;
+  }
+  button.btn.success {
+    background: rgba(34,197,94,0.16); color: #86efac; border-color: rgba(34,197,94,0.45);
+  }
+  button.btn.danger {
+    background: rgba(239,68,68,0.14); color: #fca5a5; border-color: rgba(239,68,68,0.4);
+  }
+  button.btn.active {
+    border-color: var(--accent); background: rgba(56,189,248,0.15); color: #bae6fd;
+  }
+  button.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  input[type="file"] { display: none; }
+
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field-hdr {
+    display: flex; justify-content: space-between; font-size: 12px; color: var(--muted);
+  }
+  .field-hdr b { color: var(--text); font-family: monospace; }
+  input[type="range"] {
+    width: 100%; height: 28px; accent-color: var(--accent); cursor: pointer;
+  }
+  input[type="text"], textarea, select {
+    width: 100%; min-height: 40px; padding: 8px 10px;
+    border-radius: 8px; border: 1px solid var(--border);
+    background: var(--bg); color: var(--text); font-size: 13px;
+  }
+  textarea { min-height: 62px; resize: vertical; font-family: inherit; }
+
+  /* 7-Color LightElf Swatches */
+  .color-row { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+  .swatch {
+    height: 36px; border-radius: 8px; border: 2px solid transparent;
+    cursor: pointer; display: flex; align-items: center; justify-content: center;
+    font-size: 10px; font-weight: 800; color: #000;
+  }
+  .swatch.active { border-color: #fff; transform: scale(1.04); box-shadow: 0 0 10px rgba(255,255,255,0.4); }
+
+  /* Nudge D-Pad */
+  .dpad {
+    display: grid; grid-template-columns: repeat(3, 44px); grid-template-rows: repeat(3, 44px);
+    gap: 4px; justify-content: center;
+  }
+  .dpad button {
+    border-radius: 8px; border: 1px solid var(--border);
+    background: var(--bg); color: var(--text); font-size: 16px; font-weight: 700; cursor: pointer;
+  }
+  .dpad button:active { background: var(--accent); color: #000; }
+
+  /* Cue list */
+  .cue-item {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 10px; border-radius: 8px; background: var(--bg);
+    border: 1px solid var(--border); gap: 8px;
+  }
+  .cue-item.playing { border-color: var(--accent-2); background: rgba(34,197,94,0.08); }
+  .cue-meta { flex: 1; min-width: 0; }
+  .cue-meta div { font-size: 12px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cue-meta small { font-size: 11px; color: var(--muted); }
+
+  .log-box {
+    background: #05070a; border: 1px solid var(--border); border-radius: 8px;
+    padding: 8px; font-family: ui-monospace, monospace; font-size: 11px;
+    color: #94a3b8; max-height: 110px; overflow-y: auto; line-height: 1.45;
+  }
+  .badge-list { display: flex; flex-wrap: wrap; gap: 5px; }
+  .cbadge {
+    font-size: 11px; padding: 3px 7px; border-radius: 6px;
+    background: var(--bg); border: 1px solid var(--border);
+    display: inline-flex; align-items: center; gap: 5px;
+  }
+  .cbadge i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="brand"><span class="dot"></span>VECTRA <span style="color:var(--accent);font-weight:600">v2</span></div>
+    <div class="telemetry">
+      <b id="statPts">0</b>/<span id="statMax">800</span> PTS &middot; <b id="statHz">30</b>Hz
+    </div>
+    <div class="hdr-actions">
+      <button id="bleStatusPill" class="pill" onclick="switchTab('ble')">BLE: OFF</button>
+      <button id="btnBlackout" class="btn-blackout" onclick="toggleBlackout()">BLACKOUT</button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <!-- Projection Viewport -->
+    <div class="viewport-wrap" id="viewportWrap">
+      <video id="camVideo" autoplay playsinline muted></video>
+      <canvas id="stage"></canvas>
+      <div class="canvas-hud-top">
+        <div class="mode-pill-group">
+          <button id="toolMap" class="active" onclick="setCanvasTool('map')">Map</button>
+          <button id="toolErase" onclick="setCanvasTool('erase')">Erase</button>
+          <button id="toolPaint" onclick="setCanvasTool('paint')">Paint</button>
+        </div>
+        <div class="hud-badge" id="hudHint">Drag C1–C4 corners to fit facade</div>
+      </div>
+      <div class="canvas-hud-bottom">
+        <span id="hudSourceLabel">Preset: Wockhardt // LIFE WiNS (7-Color)</span>
+        <span id="hudTxState">Idle</span>
+      </div>
+    </div>
+
+    <!-- Bottom / Side Control Sheet -->
+    <div class="controls-wrap">
+      <div class="tabs">
+        <button class="tab-btn active" data-tab="source" onclick="switchTab('source')">Source</button>
+        <button class="tab-btn" data-tab="edit" onclick="switchTab('edit')">Edit</button>
+        <button class="tab-btn" data-tab="map" onclick="switchTab('map')">Map</button>
+        <button class="tab-btn" data-tab="fx" onclick="switchTab('fx')">FX &amp; Show</button>
+        <button class="tab-btn" data-tab="ble" onclick="switchTab('ble')">BLE &amp; Exp</button>
+      </div>
+
+      <div class="tab-body">
+        <!-- TAB 1: SOURCE -->
+        <div class="tab-pane active" id="pane-source">
+          <div class="card">
+            <div class="card-title"><span>1. Artwork Source</span><span id="srcTypeBadge">PRESET</span></div>
+            <div class="grid-3">
+              <button class="btn active" id="btnPresetWock" onclick="loadWockhardtPreset()">Wockhardt</button>
+              <label class="btn">
+                Upload Logo
+                <input type="file" id="imgInput" accept="image/png,image/jpeg,image/webp" onchange="handleImageUpload(event)" />
+              </label>
+              <label class="btn">
+                Import SVG
+                <input type="file" id="svgInput" accept=".svg,image/svg+xml" onchange="handleSvgUpload(event)" />
+              </label>
+            </div>
+            <div id="imgTraceOptions" style="display:none; flex-direction:column; gap:8px;">
+              <div class="grid-2">
+                <button class="btn active" id="btnTraceCenter" onclick="setTraceMode('centerline')">Centerline (1-Stroke)</button>
+                <button class="btn" id="btnTraceOutline" onclick="setTraceMode('outline')">Contour Outline</button>
+              </div>
+              <div class="field">
+                <div class="field-hdr"><span>Background Cutoff</span><b id="valBgThresh">235</b></div>
+                <input type="range" min="150" max="252" value="235" oninput="state.bgThresh=+this.value;document.getElementById('valBgThresh').textContent=this.value;retraceLastImage();" />
+              </div>
+            </div>
+            <div class="field">
+              <div class="field-hdr"><span>Max Point Budget (Laser Lines)</span><b id="valBudget">800</b></div>
+              <input type="range" min="120" max="1200" step="20" value="800" oninput="setPointBudget(+this.value)" />
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title"><span>2. Custom Text &amp; Overlay</span></div>
+            <textarea id="customTextInput" placeholder="Type building text (e.g. WELCOME TO WOCKHARDT)..." oninput="rebuildComposite()"></textarea>
+            <div class="grid-3">
+              <button class="btn active" id="btnTextOff" onclick="setTextMode('none')">No Text</button>
+              <button class="btn" id="btnTextOverlay" onclick="setTextMode('overlay')">Logo + Text</button>
+              <button class="btn" id="btnTextOnly" onclick="setTextMode('only')">Text Only</button>
+            </div>
+            <div class="grid-2">
+              <button class="btn active" id="btnFontStick" onclick="setFontStyle('stick')">Laser Stick Font</button>
+              <button class="btn" id="btnFontBold" onclick="setFontStyle('outline')">Bold Block Font</button>
+            </div>
+            <div class="field">
+              <div class="field-hdr"><span>Text Y-Position</span><b id="valTextY">0.78</b></div>
+              <input type="range" min="-0.85" max="0.85" step="0.02" value="0.78" oninput="state.textY=+this.value;document.getElementById('valTextY').textContent=this.value;rebuildComposite();" />
+            </div>
+            <div class="field">
+              <div class="field-hdr"><span>Text Scale</span><b id="valTextScale">0.24</b></div>
+              <input type="range" min="0.10" max="0.75" step="0.02" value="0.24" oninput="state.textScale=+this.value;document.getElementById('valTextScale').textContent=this.value;rebuildComposite();" />
+            </div>
+            <div class="field">
+              <div class="field-hdr"><span>Text Laser Color</span><b id="valTextColorName">White</b></div>
+              <div class="color-row" id="textColorSwatches"></div>
+            </div>
+            <button class="btn primary" onclick="sendFirmwareMarquee()">Send as Firmware Scrolling Marquee (A0)</button>
+          </div>
+        </div>
+
+        <!-- TAB 2: EDIT STROKES -->
+        <div class="tab-pane" id="pane-edit">
+          <div class="card">
+            <div class="card-title"><span>Touch Stroke Editor</span><span id="strokeCountBadge">0 strokes</span></div>
+            <p style="margin:0;font-size:12px;color:var(--muted);line-height:1.45;">
+              Tap <b>Erase</b> or <b>Paint</b> on the canvas top bar, then tap any laser line directly on the preview to remove stray dots or change its RGB color.
+            </p>
+            <div class="field">
+              <div class="field-hdr"><span>Active Paint Brush Color</span><b id="valPaintColorName">Cyan</b></div>
+              <div class="color-row" id="paintColorSwatches"></div>
+            </div>
+            <div class="grid-2">
+              <button class="btn" onclick="undoStrokeEdit()">Undo Last Edit</button>
+              <button class="btn danger" onclick="restoreOriginalStrokes()">Restore Original</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title"><span>Active 7-Color Breakdown</span></div>
+            <div class="badge-list" id="colorBreakdown"></div>
+          </div>
+        </div>
+
+        <!-- TAB 3: MAP & CAMERA -->
+        <div class="tab-pane" id="pane-map">
+          <div class="card">
+            <div class="card-title"><span>Facade Backdrop</span></div>
+            <div class="grid-3">
+              <button class="btn active" id="btnBgGrid" onclick="setBackdrop('grid')">Grid Wall</button>
+              <label class="btn">
+                Photo
+                <input type="file" accept="image/*" onchange="handleBackdropPhoto(event)" />
+              </label>
+              <button class="btn" id="btnBgCam" onclick="toggleLiveCamera()">Live Camera</button>
+            </div>
+            <div class="grid-2">
+              <button class="btn" onclick="resetCorners()">Reset Corners</button>
+              <button class="btn" onclick="toggleTracePreview()">
+                Beam Head: <b id="valBeamHead">OFF</b>
+              </button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title"><span>Precision Corner Nudge D-Pad</span></div>
+            <div class="grid-2" style="grid-template-columns: repeat(4, 1fr);">
+              <button class="btn active" id="selC0" onclick="selectCorner(0)">C1 TL</button>
+              <button class="btn" id="selC1" onclick="selectCorner(1)">C2 TR</button>
+              <button class="btn" id="selC2" onclick="selectCorner(2)">C3 BR</button>
+              <button class="btn" id="selC3" onclick="selectCorner(3)">C4 BL</button>
+            </div>
+            <div class="dpad">
+              <div></div>
+              <button onclick="nudgeCorner(0, -0.008)">&uarr;</button>
+              <div></div>
+              <button onclick="nudgeCorner(-0.008, 0)">&larr;</button>
+              <button onclick="resetCorners()" style="font-size:11px">RST</button>
+              <button onclick="nudgeCorner(0.008, 0)">&rarr;</button>
+              <div></div>
+              <button onclick="nudgeCorner(0, 0.008)">&darr;</button>
+              <div></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title"><span>Saved Wall Profiles</span></div>
+            <div class="row">
+              <input type="text" id="profileNameInput" placeholder="e.g. Main Office Facade" style="flex:1" />
+              <button class="btn primary" onclick="saveWallProfile()">Save</button>
+            </div>
+            <div id="savedProfilesList" style="display:flex;flex-direction:column;gap:6px;"></div>
+          </div>
+        </div>
+
+        <!-- TAB 4: FX & SHOW -->
+        <div class="tab-pane" id="pane-fx">
+          <div class="card">
+            <div class="card-title"><span>LightElf Firmware Motion (F0 cnfValus)</span></div>
+            <div class="field">
+              <div class="field-hdr"><span>3D Vertical Spin (Rotate Z)</span><b id="valRotZ">0</b></div>
+              <input type="range" min="0" max="255" value="0" oninput="state.fx.rotZ=+this.value;document.getElementById('valRotZ').textContent=this.value;scheduleBleSync();" />
+            </div>
+            <div class="field">
+              <div class="field-hdr"><span>3D Horizontal Flip (Rotate Y)</span><b id="valRotY">0</b></div>
+              <input type="range" min="0" max="255" value="0" oninput="state.fx.rotY=+this.value;document.getElementById('valRotY').textContent=this.value;scheduleBleSync();" />
+            </div>
+            <div class="field">
+              <div class="field-hdr"><span>Zoom Pulse</span><b id="valZoom">0</b></div>
+              <input type="range" min="0" max="255" value="0" oninput="state.fx.zoom=+this.value;document.getElementById('valZoom').textContent=this.value;scheduleBleSync();" />
+            </div>
+            <div class="field">
+              <div class="field-hdr"><span>Barrel / Cylinder Warp (Move X)</span><b id="valMoveX">0</b></div>
+              <input type="range" min="0" max="255" value="0" oninput="state.fx.moveX=+this.value;document.getElementById('valMoveX').textContent=this.value;scheduleBleSync();" />
+            </div>
+            <div class="field">
+              <div class="field-hdr"><span>Gradual Draw-In Effect</span><b id="valGrad">0</b></div>
+              <input type="range" min="0" max="255" value="0" oninput="state.fx.gradient=+this.value;document.getElementById('valGrad').textContent=this.value;scheduleBleSync();" />
+            </div>
+            <button class="btn" onclick="resetFirmwareFx()">Reset All Motion FX</button>
+          </div>
+
+          <div class="card">
+            <div class="card-title"><span>Music / Sound-Reactive Mode (C0)</span></div>
+            <div class="row">
+              <button class="btn" id="btnMusicMode" style="flex:1" onclick="toggleMusicMode()">Music Mode: OFF</button>
+            </div>
+            <div class="field">
+              <div class="field-hdr"><span>Onboard Mic Sensitivity</span><b id="valMicSens">50%</b></div>
+              <input type="range" min="0" max="100" value="50" oninput="state.soundPercent=+this.value;document.getElementById('valMicSens').textContent=this.value+'%';sendModeCommand();" />
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title"><span>Hardware Calibration (00 Settings)</span></div>
+            <div class="field">
+              <div class="field-hdr"><span>Master Laser Brightness</span><b id="valBright">80%</b></div>
+              <input type="range" min="10" max="100" value="80" oninput="state.hw.brightness=+this.value;document.getElementById('valBright').textContent=this.value+'%';" />
+            </div>
+            <div class="grid-3">
+              <div class="field"><div class="field-hdr"><span>Red</span><b id="valGainR">255</b></div><input type="range" min="0" max="255" value="255" oninput="state.hw.r=+this.value;document.getElementById('valGainR').textContent=this.value;" /></div>
+              <div class="field"><div class="field-hdr"><span>Green</span><b id="valGainG">255</b></div><input type="range" min="0" max="255" value="255" oninput="state.hw.g=+this.value;document.getElementById('valGainG').textContent=this.value;" /></div>
+              <div class="field"><div class="field-hdr"><span>Blue</span><b id="valGainB">255</b></div><input type="range" min="0" max="255" value="255" oninput="state.hw.b=+this.value;document.getElementById('valGainB').textContent=this.value;" /></div>
+            </div>
+            <div class="grid-2">
+              <button class="btn" id="btnFlipX" onclick="state.flipX=!state.flipX;this.classList.toggle('active',state.flipX);rebuildComposite();">Mirror X: OFF</button>
+              <button class="btn" id="btnFlipY" onclick="state.flipY=!state.flipY;this.classList.toggle('active',state.flipY);rebuildComposite();">Invert Y: OFF</button>
+            </div>
+            <button class="btn primary" onclick="sendHardwareSettings()">Apply Hardware Settings (00)</button>
+          </div>
+
+          <div class="card">
+            <div class="card-title"><span>Multi-Cue Show Playlist</span></div>
+            <div class="row">
+              <input type="text" id="cueNameInput" placeholder="Cue name (e.g. Logo Intro)" style="flex:1" />
+              <select id="cueDurSelect" style="width:78px">
+                <option value="5">5s</option>
+                <option value="10" selected>10s</option>
+                <option value="20">20s</option>
+                <option value="30">30s</option>
+              </select>
+              <button class="btn primary" onclick="addCurrentCue()">+ Cue</button>
+            </div>
+            <div id="cueList" style="display:flex;flex-direction:column;gap:6px;"></div>
+            <button class="btn success" id="btnPlayShow" onclick="toggleShowPlayback()">Play Show Loop</button>
+          </div>
+        </div>
+
+        <!-- TAB 5: BLE & EXPORTS -->
+        <div class="tab-pane" id="pane-ble">
+          <div class="card">
+            <div class="card-title"><span>LightElf BLE Connection</span><span id="bleTransportBadge">Detecting...</span></div>
+            <button class="btn primary" id="btnConnectBle" onclick="connectLightElf()">Connect LightElf Laser</button>
+            <div class="grid-2">
+              <button class="btn" id="btnSimBle" onclick="toggleSimulator()">Simulator: OFF</button>
+              <button class="btn" id="btnAutoSync" onclick="toggleAutoSync()">Auto-Sync: ON</button>
+            </div>
+            <button class="btn success" onclick="pushFrameToLaser(true)">Send Current Frame Now (F0)</button>
+            <div class="field">
+              <div class="field-hdr"><span>Packet Pacing Delay</span><b id="valPace">16 ms</b></div>
+              <input type="range" min="6" max="50" value="16" oninput="state.packetDelayMs=+this.value;document.getElementById('valPace').textContent=this.value+' ms';" />
+            </div>
+            <div class="log-box" id="bleLog">Ready. Tap "Connect LightElf Laser" to scan for Laser_Light_xxxx.</div>
+          </div>
+
+          <div class="card">
+            <div class="card-title"><span>Hardware File Exports</span></div>
+            <div class="grid-2">
+              <button class="btn" onclick="exportILDA()">Export .ILD (Format 5)</button>
+              <button class="btn" onclick="exportSVG()">Export Mapped .SVG</button>
+            </div>
+            <button class="btn" onclick="copyLightElfHex()">Copy Raw LightElf F0 Hex</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ============================================================================
+// 1. LIGHTELF 7-COLOR RGB PALETTE & PROTOCOL CONSTANTS (from protocol.py)
+// ============================================================================
+const LIGHTELF_COLORS = [
+  { id: 1, name: "Red",    hex: "#ff2a2a", r: 255, g: 30,  b: 30  },
+  { id: 2, name: "Green",  hex: "#22ff55", r: 30,  g: 255, b: 60  },
+  { id: 3, name: "Blue",   hex: "#3b82f6", r: 40,  g: 120, b: 255 },
+  { id: 4, name: "Yellow", hex: "#facc15", r: 255, g: 230, b: 20  },
+  { id: 5, name: "Cyan",   hex: "#00e5ff", r: 0,   g: 230, b: 255 },
+  { id: 6, name: "Purple", hex: "#d946ef", r: 220, g: 50,  b: 255 },
+  { id: 7, name: "White",  hex: "#f8fafc", r: 255, g: 255, b: 255 },
+];
+
+const UUID_PROFILES = [
+  {
+    name: "ff00",
+    service: "0000ff00-0000-1000-8000-00805f9b34fb",
+    notify:  "0000ff01-0000-1000-8000-00805f9b34fb",
+    write:   "0000ff02-0000-1000-8000-00805f9b34fb",
+  },
+  {
+    name: "ffe0",
+    service: "0000ffe0-0000-1000-8000-00805f9b34fb",
+    notify:  "0000ffe1-0000-1000-8000-00805f9b34fb",
+    write:   "0000ffe1-0000-1000-8000-00805f9b34fb",
+  }
+];
+
+// ============================================================================
+// 2. APPLICATION STATE
+// ============================================================================
+const state = {
+  sourceType: "preset", // preset | image | svg
+  baseStrokes: [],      // [{ colorId: 1..7, pts: [{x:-1..1, y:-1..1}] }]
+  rawSourceStrokes: [], // backup before user stroke edits
+  undoStack: [],
+  compiledPoints: [],   // [{ x:-1..1, y:-1..1, colorId:0..7, blank:bool }]
+  pointBudget: 800,
+  scannerKpps: 25,
+  traceMode: "centerline",
+  bgThresh: 235,
+  lastUploadedImage: null,
+  textMode: "none",     // none | overlay | only
+  fontStyle: "stick",   // stick | outline
+  textY: 0.78,
+  textScale: 0.24,
+  textColorId: 7,
+  paintColorId: 5,
+  canvasTool: "map",    // map | erase | paint
+  corners: [
+    { x: 0.14, y: 0.16 },
+    { x: 0.86, y: 0.16 },
+    { x: 0.88, y: 0.80 },
+    { x: 0.12, y: 0.80 },
+  ],
+  selectedCorner: 0,
+  safetyY: 0.88,        // normalized canvas Y cutoff
+  backdropMode: "grid", // grid | photo | camera
+  backdropImg: null,
+  cameraStream: null,
+  showBeamHead: false,
+  beamPhase: 0,
+  blackout: false,
+  musicMode: false,
+  soundPercent: 50,
+  flipX: false,
+  flipY: false,
+  fx: { rotZ: 0, rotY: 0, zoom: 0, moveX: 0, gradient: 0 },
+  hw: { brightness: 80, r: 255, g: 255, b: 255 },
+  cues: [],
+  showPlaying: false,
+  activeCueIdx: -1,
+  showTimer: null,
+  ble: {
+    connected: false,
+    simulating: false,
+    autoSync: true,
+    mode: "none", // capacitor | webble | sim
+    deviceId: null,
+    deviceName: "",
+    serviceUuid: "",
+    writeUuid: "",
+    notifyUuid: "",
+    webWriteChar: null,
+    webServer: null,
+    cmdNewType: false,
+    textStopTime: true,
+    deviceType: 0,
+    version: 1,
+    notifyBuffer: "",
+    sending: false,
+    pendingSync: false,
+  },
+  packetDelayMs: 16,
+};
+
+function logBle(msg) {
+  const el = document.getElementById("bleLog");
+  if (!el) return;
+  const ts = new Date().toLocaleTimeString([], { hour12: false, minute: "2-digit", second: "2-digit" });
+  el.innerHTML = `[${ts}] ${msg}<br>` + el.innerHTML;
+}
+
+// ============================================================================
+// 3. BUILT-IN PRESET: WOCKHARDT // LIFE WiNS (7-COLOR SINGLE-LASER VECTOR)
+// ============================================================================
+function buildWockhardtPresetStrokes() {
+  const strokes = [];
+  const addPoly = (colorId, pts) => {
+    strokes.push({ colorId, pts: pts.map(([x, y]) => ({ x, y })) });
+  };
+
+  // Left dynamic wing rays (Red = 1)
+  addPoly(1, [[-0.95, 0.34], [-0.82, 0.12], [-0.66, -0.14], [-0.52, -0.34]]);
+  addPoly(1, [[-0.90, 0.20], [-0.77, 0.01], [-0.62, -0.18]]);
+  addPoly(1, [[-0.86, 0.06], [-0.74, -0.09]]);
+  addPoly(1, [[-0.90, -0.12], [-0.74, -0.12], [-0.52, -0.34]]);
+
+  // Italic WOCKHARDT wordmark (Red = 1)
+  const slant = 0.032;
+  const word = "WOCKHARDT";
+  const glyphs = {
+    W: [[[0,1],[0.18,0],[0.38,0.65],[0.58,0],[0.78,1]]],
+    O: [[[0.15,1],[0.55,1],[0.70,0.75],[0.62,0.25],[0.45,0],[0.12,0],[0.0,0.25],[0.06,0.75],[0.15,1]]],
+    C: [[[0.65,0.85],[0.48,1],[0.18,1],[0.03,0.72],[0.03,0.28],[0.18,0],[0.48,0],[0.65,0.15]]],
+    K: [[[0.08,1],[0.08,0]], [[0.62,1],[0.10,0.48],[0.64,0]]],
+    H: [[[0.08,1],[0.08,0]], [[0.60,1],[0.60,0]], [[0.08,0.52],[0.60,0.52]]],
+    A: [[[0.04,0],[0.34,1],[0.64,0]], [[0.14,0.34],[0.54,0.34]]],
+    R: [[[0.08,0],[0.08,1],[0.48,1],[0.60,0.84],[0.60,0.64],[0.46,0.52],[0.08,0.52]], [[0.36,0.52],[0.62,0]]],
+    D: [[[0.08,0],[0.08,1],[0.44,1],[0.62,0.76],[0.62,0.24],[0.44,0],[0.08,0]]],
+    T: [[[0.04,1],[0.64,1]], [[0.34,1],[0.34,0]]],
+  };
+  let cx = -0.66;
+  const cw = 0.086, gap = 0.022, y0 = 0.06, y1 = 0.34;
+  for (const ch of word) {
+    const g = glyphs[ch] || [];
+    for (const seg of g) {
+      addPoly(1, seg.map(([gx, gy]) => {
+        const wy = y1 - gy * (y1 - y0);
+        const wx = cx + gx * cw + (1 - gy) * slant;
+        return [wx, wy];
+      }));
+    }
+    cx += cw + gap;
+  }
+
+  // Center vertical divider (White = 7)
+  addPoly(7, [[0.38, -0.26], [0.38, 0.36]]);
+
+  // Right stacked LIFE / WINS (Cyan = 5, with Red = 1 dots on 'i')
+  // L
+  addPoly(5, [[0.45, -0.24], [0.45, 0.02], [0.56, 0.02]]);
+  // i (stem Cyan, dot Red)
+  addPoly(5, [[0.61, -0.14], [0.61, 0.02]]);
+  addPoly(1, [[0.60, -0.24], [0.63, -0.24], [0.60, -0.20], [0.60, -0.24]]);
+  // F
+  addPoly(5, [[0.69, 0.02], [0.69, -0.24], [0.81, -0.24]]);
+  addPoly(5, [[0.69, -0.11], [0.79, -0.11]]);
+  // E
+  addPoly(5, [[0.96, -0.24], [0.85, -0.24], [0.85, 0.02], [0.96, 0.02]]);
+  addPoly(5, [[0.85, -0.11], [0.94, -0.11]]);
+
+  // W
+  addPoly(5, [[0.45, 0.10], [0.49, 0.36], [0.54, 0.20], [0.59, 0.36], [0.63, 0.10]]);
+  // i (stem Cyan, dot Red)
+  addPoly(5, [[0.68, 0.20], [0.68, 0.36]]);
+  addPoly(1, [[0.67, 0.10], [0.70, 0.10], [0.67, 0.14], [0.67, 0.10]]);
+  // N
+  addPoly(5, [[0.75, 0.36], [0.75, 0.10], [0.86, 0.36], [0.86, 0.10]]);
+  // S
+  addPoly(5, [[0.97, 0.12], [0.91, 0.10], [0.89, 0.16], [0.97, 0.26], [0.95, 0.36], [0.89, 0.34]]);
+
+  return strokes;
+}
+
+function loadWockhardtPreset() {
+  state.sourceType = "preset";
+  document.getElementById("srcTypeBadge").textContent = "PRESET";
+  document.getElementById("imgTraceOptions").style.display = "none";
+  document.getElementById("btnPresetWock").classList.add("active");
+  document.getElementById("hudSourceLabel").textContent = "Preset: Wockhardt // LIFE WiNS (7-Color)";
+  state.baseStrokes = buildWockhardtPresetStrokes();
+  state.rawSourceStrokes = cloneStrokes(state.baseStrokes);
+  state.undoStack = [];
+  rebuildComposite();
+}
+
+// ============================================================================
+// 4. VECTOR TEXT GENERATOR (SINGLE-LINE STICK FONT & OUTLINE FONT)
+// ============================================================================
+const STICK_FONT = {
+  A: [[[0,1],[0.5,0],[1,1]],[[0.2,0.62],[0.8,0.62]]],
+  B: [[[0,1],[0,0],[0.75,0],[0.9,0.22],[0.75,0.48],[0,0.48]],[[0.75,0.48],[0.95,0.72],[0.75,1],[0,1]]],
+  C: [[[0.9,0.18],[0.65,0],[0.25,0],[0,0.25],[0,0.75],[0.25,1],[0.65,1],[0.9,0.82]]],
+  D: [[[0,0],[0,1],[0.65,1],[0.95,0.72],[0.95,0.28],[0.65,0],[0,0]]],
+  E: [[[0.9,0],[0,0],[0,1],[0.9,1]],[[0,0.5],[0.75,0.5]]],
+  F: [[[0,1],[0,0],[0.9,0]],[[0,0.5],[0.75,0.5]]],
+  G: [[[0.9,0.2],[0.65,0],[0.25,0],[0,0.25],[0,0.75],[0.25,1],[0.85,1],[0.85,0.52],[0.48,0.52]]],
+  H: [[[0,0],[0,1]],[[0.9,0],[0.9,1]],[[0,0.5],[0.9,0.5]]],
+  I: [[[0.15,0],[0.85,0]],[[0.5,0],[0.5,1]],[[0.15,1],[0.85,1]]],
+  J: [[[0.8,0],[0.8,0.78],[0.55,1],[0.2,1],[0,0.8]]],
+  K: [[[0,0],[0,1]],[[0.9,0],[0.05,0.52],[0.9,1]]],
+  L: [[[0,0],[0,1],[0.88,1]]],
+  M: [[[0,1],[0,0],[0.5,0.55],[1,0],[1,1]]],
+  N: [[[0,1],[0,0],[0.9,1],[0.9,0]]],
+  O: [[[0.25,0],[0.75,0],[1,0.25],[1,0.75],[0.75,1],[0.25,1],[0,0.75],[0,0.25],[0.25,0]]],
+  P: [[[0,1],[0,0],[0.72,0],[0.95,0.22],[0.72,0.5],[0,0.5]]],
+  Q: [[[0.25,0],[0.75,0],[1,0.25],[1,0.75],[0.75,1],[0.25,1],[0,0.75],[0,0.25],[0.25,0]],[[0.62,0.68],[1,1]]],
+  R: [[[0,1],[0,0],[0.72,0],[0.95,0.22],[0.72,0.5],[0,0.5]],[[0.52,0.5],[0.95,1]]],
+  S: [[[0.9,0.16],[0.65,0],[0.25,0],[0.05,0.2],[0.25,0.46],[0.75,0.54],[0.95,0.78],[0.7,1],[0.25,1],[0.05,0.84]]],
+  T: [[[0,0],[1,0]],[[0.5,0],[0.5,1]]],
+  U: [[[0,0],[0,0.75],[0.25,1],[0.75,1],[0.95,0.75],[0.95,0]]],
+  V: [[[0,0],[0.5,1],[1,0]]],
+  W: [[[0,0],[0.22,1],[0.5,0.42],[0.78,1],[1,0]]],
+  X: [[[0,0],[1,1]],[[1,0],[0,1]]],
+  Y: [[[0,0],[0.5,0.5],[1,0]],[[0.5,0.5],[0.5,1]]],
+  Z: [[[0,0],[1,0],[0,1],[1,1]]],
+  "0": [[[0.25,0],[0.75,0],[0.95,0.25],[0.95,0.75],[0.75,1],[0.25,1],[0.05,0.75],[0.05,0.25],[0.25,0]]],
+  "1": [[[0.25,0.2],[0.5,0],[0.5,1]],[[0.2,1],[0.8,1]]],
+  "2": [[[0.1,0.22],[0.35,0],[0.75,0],[0.92,0.24],[0.08,1],[0.95,1]]],
+  "3": [[[0.1,0.15],[0.4,0],[0.8,0],[0.92,0.25],[0.6,0.48],[0.95,0.72],[0.75,1],[0.3,1],[0.08,0.85]]],
+  "4": [[[0.75,1],[0.75,0],[0.05,0.68],[0.95,0.68]]],
+  "5": [[[0.9,0],[0.1,0],[0.1,0.46],[0.75,0.46],[0.95,0.72],[0.75,1],[0.2,1],[0.05,0.85]]],
+  "6": [[[0.85,0.12],[0.6,0],[0.25,0],[0.05,0.3],[0.05,0.78],[0.28,1],[0.75,1],[0.95,0.75],[0.72,0.5],[0.05,0.5]]],
+  "7": [[[0.05,0],[0.95,0],[0.38,1]]],
+  "8": [[[0.3,0.48],[0.1,0.25],[0.3,0],[0.7,0],[0.9,0.25],[0.7,0.48],[0.3,0.48],[0.05,0.75],[0.28,1],[0.72,1],[0.95,0.75],[0.7,0.48]]],
+  "9": [[[0.9,0.48],[0.28,0.48],[0.05,0.25],[0.28,0],[0.72,0],[0.95,0.25],[0.95,0.75],[0.7,1],[0.25,1]]],
+  "-": [[[0.15,0.5],[0.85,0.5]]],
+  "!": [[[0.5,0],[0.5,0.72]],[[0.5,0.9],[0.5,1]]],
+  "/": [[[0.85,0],[0.15,1]]],
+  "&": [[[0.85,1],[0.15,0.25],[0.35,0],[0.65,0.2],[0.1,0.75],[0.35,1],[0.9,0.55]]],
+  ".": [[[0.45,0.9],[0.55,0.9],[0.55,1],[0.45,1]]],
+};
+
+function generateTextStrokes(rawText, centerY, scaleHeight, colorId, boldOutline) {
+  const lines = (rawText || "").toUpperCase().split(/?
+/).map(s => s.trim()).filter(Boolean);
+  if (!lines.length) return [];
+  const strokes = [];
+  const lineH = scaleHeight;
+  const lineGap = lineH * 0.35;
+  const totalH = lines.length * lineH + (lines.length - 1) * lineGap;
+  let curY = centerY - totalH / 2;
+
+  for (const line of lines) {
+    const charW = lineH * 0.56;
+    const charGap = lineH * 0.18;
+    const totalW = line.length * charW + Math.max(0, line.length - 1) * charGap;
+    const fitScale = totalW > 1.84 ? 1.84 / totalW : 1.0;
+    const w = charW * fitScale;
+    const g = charGap * fitScale;
+    const h = lineH * fitScale;
+    let curX = -((line.length * w + Math.max(0, line.length - 1) * g) / 2);
+
+    for (const ch of line) {
+      if (ch !== " ") {
+        const segs = STICK_FONT[ch] || STICK_FONT["-"];
+        for (const seg of segs) {
+          const pts = seg.map(([gx, gy]) => ({
+            x: curX + gx * w,
+            y: curY + gy * h
+          }));
+          strokes.push({ colorId, pts });
+          if (boldOutline) {
+            strokes.push({
+              colorId,
+              pts: pts.map(p => ({ x: p.x + w * 0.07, y: p.y + h * 0.04 }))
+            });
+          }
+        }
+      }
+      curX += w + g;
+    }
+    curY += lineH + lineGap;
+  }
+  return strokes;
+}
+
+// ============================================================================
+// 5. MULTI-COLOR IMAGE AUTO-TRACER (7-COLOR QUANTIZED + ZHANG-SUEN / CONTOUR)
+// ============================================================================
+function nearestLightElfColor(r, g, b) {
+  let bestId = 7, bestDist = Infinity;
+  for (const c of LIGHTELF_COLORS) {
+    const dr = r - c.r, dg = g - c.g, db = b - c.b;
+    const d = dr * dr + dg * dg + db * db;
+    if (d < bestDist) { bestDist = d; bestId = c.id; }
+  }
+  return bestId;
+}
+
+function handleImageUpload(e) {
+  const file = e.target.files && e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      state.lastUploadedImage = img;
+      state.sourceType = "image";
+      document.getElementById("srcTypeBadge").textContent = "IMAGE";
+      document.getElementById("imgTraceOptions").style.display = "flex";
+      document.getElementById("btnPresetWock").classList.remove("active");
+      document.getElementById("hudSourceLabel").textContent = `Logo: ${file.name}`;
+      traceImageToStrokes(img);
+    };
+    img.src = reader.result;
+  };
+  reader.readAsDataURL(file);
+  e.target.value = "";
+}
+
+function setTraceMode(mode) {
+  state.traceMode = mode;
+  document.getElementById("btnTraceCenter").classList.toggle("active", mode === "centerline");
+  document.getElementById("btnTraceOutline").classList.toggle("active", mode === "outline");
+  retraceLastImage();
+}
+
+function retraceLastImage() {
+  if (state.sourceType === "image" && state.lastUploadedImage) {
+    traceImageToStrokes(state.lastUploadedImage);
+  }
+}
+
+function traceImageToStrokes(img) {
+  const maxDim = 200;
+  const ratio = Math.min(maxDim / img.width, maxDim / img.height, 1);
+  const w = Math.max(16, Math.round(img.width * ratio));
+  const h = Math.max(16, Math.round(img.height * ratio));
+
+  const off = document.createElement("canvas");
+  off.width = w; off.height = h;
+  const octx = off.getContext("2d");
+  octx.drawImage(img, 0, 0, w, h);
+  const data = octx.getImageData(0, 0, w, h).data;
+
+  // Build color label grid (0 = background)
+  const grid = new Uint8Array(w * h);
+  const thresh = state.bgThresh;
+  for (let i = 0; i < w * h; i++) {
+    const r = data[i * 4], g = data[i * 4 + 1], b = data[i * 4 + 2], a = data[i * 4 + 3];
+    if (a < 90) continue;
+    const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+    if (lum > thresh) continue;
+    grid[i] = nearestLightElfColor(r, g, b);
+  }
+
+  const allStrokes = [];
+  const scaleNorm = 1.75 / Math.max(w, h);
+  const cx = w / 2, cy = h / 2;
+
+  for (const col of LIGHTELF_COLORS) {
+    const bin = new Uint8Array(w * h);
+    let count = 0;
+    for (let i = 0; i < w * h; i++) {
+      if (grid[i] === col.id) { bin[i] = 1; count++; }
+    }
+    if (count < 4) continue;
+
+    let edgeMap = new Uint8Array(w * h);
+    if (state.traceMode === "centerline") {
+      // Bounded Zhang-Suen thinning (max 10 iterations)
+      const thin = new Uint8Array(bin);
+      for (let iter = 0; iter < 10; iter++) {
+        let changed = false;
+        for (let step = 0; step < 2; step++) {
+          const toClear = [];
+          for (let y = 1; y < h - 1; y++) {
+            for (let x = 1; x < w - 1; x++) {
+              const idx = y * w + x;
+              if (!thin[idx]) continue;
+              const p2 = thin[(y - 1) * w + x];
+              const p3 = thin[(y - 1) * w + x + 1];
+              const p4 = thin[y * w + x + 1];
+              const p5 = thin[(y + 1) * w + x + 1];
+              const p6 = thin[(y + 1) * w + x];
+              const p7 = thin[(y + 1) * w + x - 1];
+              const p8 = thin[y * w + x - 1];
+              const p9 = thin[(y - 1) * w + x - 1];
+              const B = p2 + p3 + p4 + p5 + p6 + p7 + p8 + p9;
+              if (B < 2 || B > 6) continue;
+              const seq = [p2, p3, p4, p5, p6, p7, p8, p9, p2];
+              let A = 0;
+              for (let k = 0; k < 8; k++) if (seq[k] === 0 && seq[k + 1] === 1) A++;
+              if (A !== 1) continue;
+              if (step === 0) {
+                if (p2 * p4 * p6 !== 0 || p4 * p6 * p8 !== 0) continue;
+              } else {
+                if (p2 * p4 * p8 !== 0 || p2 * p6 * p8 !== 0) continue;
+              }
+              toClear.push(idx);
+            }
+          }
+          if (toClear.length) {
+            changed = true;
+            for (const idx of toClear) thin[idx] = 0;
+          }
+        }
+        if (!changed) break;
+      }
+      edgeMap = thin;
+    } else {
+      // Contour border extraction
+      for (let y = 1; y < h - 1; y++) {
+        for (let x = 1; x < w - 1; x++) {
+          const idx = y * w + x;
+          if (!bin[idx]) continue;
+          if (!bin[idx - 1] || !bin[idx + 1] || !bin[idx - w] || !bin[idx + w]) {
+            edgeMap[idx] = 1;
+          }
+        }
+      }
+    }
+
+    // Chain connected pixels into polylines
+    const visited = new Uint8Array(w * h);
+    const dirs = [[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,-1],[-1,1],[1,1]];
+    for (let y = 1; y < h - 1; y++) {
+      for (let x = 1; x < w - 1; x++) {
+        const startIdx = y * w + x;
+        if (!edgeMap[startIdx] || visited[startIdx]) continue;
+        const chain = [];
+        let curX = x, curY = y;
+        while (true) {
+          const cIdx = curY * w + curX;
+          visited[cIdx] = 1;
+          chain.push({ x: (curX - cx) * scaleNorm, y: (curY - cy) * scaleNorm });
+          let found = false;
+          for (const [dx, dy] of dirs) {
+            const nx = curX + dx, ny = curY + dy;
+            if (nx <= 0 || nx >= w - 1 || ny <= 0 || ny >= h - 1) continue;
+            const nIdx = ny * w + nx;
+            if (edgeMap[nIdx] && !visited[nIdx]) {
+              curX = nx; curY = ny; found = true; break;
+            }
+          }
+          if (!found) break;
+        }
+        if (chain.length >= 3) {
+          const simp = rdpSimplify(chain, 0.012);
+          if (simp.length >= 2) allStrokes.push({ colorId: col.id, pts: simp });
+        }
+      }
+    }
+  }
+
+  state.baseStrokes = allStrokes.length ? allStrokes : buildWockhardtPresetStrokes();
+  state.rawSourceStrokes = cloneStrokes(state.baseStrokes);
+  state.undoStack = [];
+  rebuildComposite();
+}
+
+function rdpSimplify(pts, eps) {
+  if (pts.length <= 2) return pts;
+  let maxDist = 0, idx = 0;
+  const a = pts[0], b = pts[pts.length - 1];
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const lenSq = dx * dx + dy * dy || 1e-9;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const t = Math.max(0, Math.min(1, ((pts[i].x - a.x) * dx + (pts[i].y - a.y) * dy) / lenSq));
+    const px = a.x + t * dx, py = a.y + t * dy;
+    const d = Math.hypot(pts[i].x - px, pts[i].y - py);
+    if (d > maxDist) { maxDist = d; idx = i; }
+  }
+  if (maxDist > eps) {
+    const left = rdpSimplify(pts.slice(0, idx + 1), eps);
+    const right = rdpSimplify(pts.slice(idx), eps);
+    return left.slice(0, -1).concat(right);
+  }
+  return [a, b];
+}
+
+// ============================================================================
+// 6. SVG VECTOR IMPORTER
+// ============================================================================
+function handleSvgUpload(e) {
+  const file = e.target.files && e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(reader.result, "image/svg+xml");
+    const svgEl = doc.querySelector("svg");
+    if (!svgEl) return;
+
+    const host = document.createElement("div");
+    host.style.cssText = "position:fixed;left:-9999px;top:-9999px;visibility:hidden;";
+    host.appendChild(svgEl);
+    document.body.appendChild(host);
+
+    const shapes = svgEl.querySelectorAll("path, rect, circle, ellipse, polygon, polyline, line");
+    const rawStrokes = [];
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+
+    shapes.forEach(el => {
+      if (typeof el.getTotalLength !== "function") return;
+      const len = el.getTotalLength();
+      if (!len || len < 1) return;
+      const style = getComputedStyle(el);
+      const colStr = (style.stroke && style.stroke !== "none") ? style.stroke : style.fill;
+      const colorId = parseCssColorToLightElf(colStr);
+      const steps = Math.min(48, Math.max(6, Math.ceil(len / 8)));
+      const pts = [];
+      for (let i = 0; i <= steps; i++) {
+        const p = el.getPointAtLength((i / steps) * len);
+        pts.push({ x: p.x, y: p.y });
+        if (p.x < minX) minX = p.x;
+        if (p.y < minY) minY = p.y;
+        if (p.x > maxX) maxX = p.x;
+        if (p.y > maxY) maxY = p.y;
+      }
+      if (pts.length >= 2) rawStrokes.push({ colorId, pts });
+    });
+
+    document.body.removeChild(host);
+    if (!rawStrokes.length) return;
+
+    const span = Math.max(maxX - minX, maxY - minY, 1);
+    const midX = (minX + maxX) / 2, midY = (minY + maxY) / 2;
+    const normStrokes = rawStrokes.map(s => ({
+      colorId: s.colorId,
+      pts: rdpSimplify(s.pts.map(p => ({
+        x: ((p.x - midX) / span) * 1.75,
+        y: ((p.y - midY) / span) * 1.75
+      })), 0.008)
+    }));
+
+    state.sourceType = "svg";
+    document.getElementById("srcTypeBadge").textContent = "SVG";
+    document.getElementById("imgTraceOptions").style.display = "none";
+    document.getElementById("btnPresetWock").classList.remove("active");
+    document.getElementById("hudSourceLabel").textContent = `SVG: ${file.name}`;
+    state.baseStrokes = normStrokes;
+    state.rawSourceStrokes = cloneStrokes(normStrokes);
+    state.undoStack = [];
+    rebuildComposite();
+  };
+  reader.readAsText(file);
+  e.target.value = "";
+}
+
+function parseCssColorToLightElf(cssCol) {
+  if (!cssCol || cssCol === "none") return 7;
+  const m = cssCol.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/i);
+  if (m) return nearestLightElfColor(+m[1], +m[2], +m[3]);
+  return 7;
+}
+
+// ============================================================================
+// 7. COMPOSITING, BUDGETING, HOMOGRAPHY & STROKE EDITING
+// ============================================================================
+function cloneStrokes(list) {
+  return list.map(s => ({ colorId: s.colorId, pts: s.pts.map(p => ({ x: p.x, y: p.y })) }));
+}
+
+function setTextMode(mode) {
+  state.textMode = mode;
+  document.getElementById("btnTextOff").classList.toggle("active", mode === "none");
+  document.getElementById("btnTextOverlay").classList.toggle("active", mode === "overlay");
+  document.getElementById("btnTextOnly").classList.toggle("active", mode === "only");
+  rebuildComposite();
+}
+
+function setFontStyle(style) {
+  state.fontStyle = style;
+  document.getElementById("btnFontStick").classList.toggle("active", style === "stick");
+  document.getElementById("btnFontBold").classList.toggle("active", style === "outline");
+  rebuildComposite();
+}
+
+function setPointBudget(val) {
+  state.pointBudget = val;
+  document.getElementById("valBudget").textContent = val;
+  document.getElementById("statMax").textContent = val;
+  rebuildComposite();
+}
+
+function getActiveStrokes() {
+  const txt = document.getElementById("customTextInput").value;
+  let strokes = [];
+  if (state.textMode !== "only") {
+    strokes = cloneStrokes(state.baseStrokes);
+  }
+  if (state.textMode !== "none" && txt.trim()) {
+    const tStrokes = generateTextStrokes(
+      txt,
+      state.textMode === "only" ? 0 : state.textY,
+      state.textScale,
+      state.textColorId,
+      state.fontStyle === "outline"
+    );
+    strokes = strokes.concat(tStrokes);
+  }
+  if (state.flipX || state.flipY) {
+    strokes = strokes.map(s => ({
+      colorId: s.colorId,
+      pts: s.pts.map(p => ({
+        x: state.flipX ? -p.x : p.x,
+        y: state.flipY ? -p.y : p.y
+      }))
+    }));
+  }
+  return strokes;
+}
+
+function rebuildComposite() {
+  const strokes = getActiveStrokes();
+  // Nearest-neighbor sort strokes to minimize blanked jump distance
+  const sorted = [];
+  const used = new Uint8Array(strokes.length);
+  let cur = { x: 0, y: 0 };
+  for (let n = 0; n < strokes.length; n++) {
+    let bestIdx = -1, bestD = Infinity, rev = false;
+    for (let i = 0; i < strokes.length; i++) {
+      if (used[i] || !strokes[i].pts.length) continue;
+      const p0 = strokes[i].pts[0];
+      const p1 = strokes[i].pts[strokes[i].pts.length - 1];
+      const d0 = Math.hypot(p0.x - cur.x, p0.y - cur.y);
+      const d1 = Math.hypot(p1.x - cur.x, p1.y - cur.y);
+      if (d0 < bestD) { bestD = d0; bestIdx = i; rev = false; }
+      if (d1 < bestD) { bestD = d1; bestIdx = i; rev = true; }
+    }
+    if (bestIdx < 0) break;
+    used[bestIdx] = 1;
+    const pts = rev ? [...strokes[bestIdx].pts].reverse() : strokes[bestIdx].pts;
+    sorted.push({ colorId: strokes[bestIdx].colorId, pts });
+    cur = pts[pts.length - 1];
+  }
+
+  // Budget points across strokes while preserving endpoints & travel jumps
+  const budget = state.pointBudget;
+  const totalVerts = sorted.reduce((acc, s) => acc + s.pts.length, 0);
+  const ratio = totalVerts > budget ? budget / totalVerts : 1.0;
+
+  const compiled = [];
+  for (const s of sorted) {
+    if (s.pts.length < 2) continue;
+    let pts = s.pts;
+    if (ratio < 1.0 && pts.length > 2) {
+      const targetLen = Math.max(2, Math.round(pts.length * ratio));
+      const sampled = [pts[0]];
+      for (let i = 1; i < targetLen - 1; i++) {
+        const idx = Math.round((i / (targetLen - 1)) * (pts.length - 1));
+        sampled.push(pts[idx]);
+      }
+      sampled.push(pts[pts.length - 1]);
+      pts = sampled;
+    }
+    // Travel point (blanked, colorId=0)
+    compiled.push({ x: pts[0].x, y: pts[0].y, colorId: 0, blank: true });
+    for (let i = 0; i < pts.length; i++) {
+      compiled.push({ x: pts[i].x, y: pts[i].y, colorId: s.colorId, blank: false });
+    }
+  }
+
+  state.compiledPoints = compiled;
+  updateTelemetry();
+  updateEditStats();
+  scheduleBleSync();
+}
+
+function updateTelemetry() {
+  const pts = state.compiledPoints.length;
+  const hz = Math.max(1, Math.round((state.scannerKpps * 1000) / Math.max(1, pts)));
+  const elPts = document.getElementById("statPts");
+  const elHz = document.getElementById("statHz");
+  elPts.textContent = pts;
+  elPts.className = pts > state.pointBudget ? "warn" : "ok";
+  elHz.textContent = hz;
+  elHz.className = hz < 20 ? "warn" : "ok";
+}
+
+function updateEditStats() {
+  document.getElementById("strokeCountBadge").textContent = `${state.baseStrokes.length} strokes`;
+  const counts = {};
+  for (const s of state.baseStrokes) {
+    counts[s.colorId] = (counts[s.colorId] || 0) + s.pts.length;
+  }
+  const box = document.getElementById("colorBreakdown");
+  box.innerHTML = "";
+  for (const c of LIGHTELF_COLORS) {
+    if (!counts[c.id]) continue;
+    const span = document.createElement("span");
+    span.className = "cbadge";
+    span.innerHTML = `<i style="background:${c.hex}"></i>${c.name}: ${counts[c.id]} pts`;
+    box.appendChild(span);
+  }
+}
+
+function undoStrokeEdit() {
+  if (!state.undoStack.length) return;
+  state.baseStrokes = state.undoStack.pop();
+  rebuildComposite();
+}
+
+function restoreOriginalStrokes() {
+  if (!state.rawSourceStrokes.length) return;
+  state.undoStack.push(cloneStrokes(state.baseStrokes));
+  state.baseStrokes = cloneStrokes(state.rawSourceStrokes);
+  rebuildComposite();
+}
+
+// ============================================================================
+// 8. 4-CORNER PERSPECTIVE HOMOGRAPHY & SAFETY CUTOFF
+// ============================================================================
+function solveHomography(src, dst) {
+  // Maps src [(x,y)...] to dst [(x,y)...] via 8x8 Gaussian elimination
+  const A = [], B = [];
+  for (let i = 0; i < 4; i++) {
+    const sx = src[i].x, sy = src[i].y, dx = dst[i].x, dy = dst[i].y;
+    A.push([sx, sy, 1, 0, 0, 0, -dx * sx, -dx * sy]);
+    B.push(dx);
+    A.push([0, 0, 0, sx, sy, 1, -dy * sx, -dy * sy]);
+    B.push(dy);
+  }
+  const n = 8;
+  for (let i = 0; i < n; i++) {
+    let maxRow = i;
+    for (let k = i + 1; k < n; k++) if (Math.abs(A[k][i]) > Math.abs(A[maxRow][i])) maxRow = k;
+    [A[i], A[maxRow]] = [A[maxRow], A[i]];
+    [B[i], B[maxRow]] = [B[maxRow], B[i]];
+    const piv = A[i][i] || 1e-12;
+    for (let j = i; j < n; j++) A[i][j] /= piv;
+    B[i] /= piv;
+    for (let k = 0; k < n; k++) {
+      if (k === i) continue;
+      const f = A[k][i];
+      for (let j = i; j < n; j++) A[k][j] -= f * A[i][j];
+      B[k] -= f * B[i];
+    }
+  }
+  return [...B, 1];
+}
+
+function applyH(H, x, y) {
+  const w = H[6] * x + H[7] * y + H[8] || 1e-9;
+  return {
+    x: (H[0] * x + H[1] * y + H[2]) / w,
+    y: (H[3] * x + H[4] * y + H[5]) / w
+  };
+}
+
+function getMappedProjectorPoints() {
+  // Map normalized artwork (-1..1) into the user's 4-corner quad, then normalize to -400..400
+  const srcQuad = [{ x: -1, y: -1 }, { x: 1, y: -1 }, { x: 1, y: 1 }, { x: -1, y: 1 }];
+  const H = solveHomography(srcQuad, state.corners);
+  const out = [];
+  for (const p of state.compiledPoints) {
+    const wp = applyH(H, p.x, p.y);
+    const belowSafety = wp.y > state.safetyY;
+    const px = Math.max(-400, Math.min(400, Math.round((wp.x - 0.5) * 800)));
+    const py = Math.max(-400, Math.min(400, Math.round((wp.y - 0.5) * 800)));
+    out.push({
+      x: px,
+      y: py,
+      normX: wp.x,
+      normY: wp.y,
+      colorId: (p.blank || belowSafety || state.blackout) ? 0 : p.colorId,
+      blank: p.blank || belowSafety || state.blackout
+    });
+  }
+  return out;
+}
+
+// ============================================================================
+// 9. EXACT LIGHTELF BLE PROTOCOL ENCODER (PORTED FROM protocol.py)
+// ============================================================================
+function byteHex(val, width = 2) {
+  let v = Math.round(val);
+  if (v < 0) v = 0x8000 | (-v);
+  return v.toString(16).toUpperCase().padStart(width, "0").slice(-width);
+}
+
+function percentHex(pct) {
+  const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+  return byteHex((clamped * 255) / 100, 2);
+}
+
+function packedNibbles(high, low) {
+  return byteHex(((high & 0x0f) << 4) | (low & 0x0f), 2);
+}
+
+function checksum16(hexStr) {
+  let sum = 0;
+  for (let i = 0; i < hexStr.length; i += 2) {
+    sum = (sum + parseInt(hexStr.slice(i, i + 2), 16)) & 0xffff;
+  }
+  return sum.toString(16).toUpperCase().padStart(4, "0");
+}
+
+function buildQueryCommand(randBytes) {
+  return "E0E1E2E3" + randBytes.map(b => byteHex(b, 2)).join("") + "E4E5E6E7";
+}
+
+function expectedChallengeToken(r) {
+  const b0 = (((r[0] + 55) >> 1) - 10) & 0xff;
+  const b1 = (7 + ((r[1] - 68) << 1)) & 0xff;
+  const b2 = (15 + ((r[2] + 97) >> 1)) & 0xff;
+  const b3 = (87 + ((r[3] - 127) >> 1)) & 0xff;
+  return [b0, b1, b2, b3].map(b => byteHex(b, 2)).join("");
+}
+
+function buildPowerCommand(on, cmdNewType) {
+  const s = on ? "FF" : "00";
+  return cmdNewType ? `B0B1B2B3${s}00000000000000B4B5B6B7` : `B0B1B2B3${s}B4B5B6B7`;
+}
+
+function buildModeCommand(modeId = 8) {
+  const playback = state.musicMode ? 255 : 0;
+  let payload =
+    byteHex(modeId, 2) +
+    "00" +
+    byteHex(9, 2) + // color: full
+    percentHex(100) +
+    percentHex(100) +
+    percentHex(50) +
+    "00" +
+    percentHex(50) +
+    byteHex(playback, 2) +
+    percentHex(state.soundPercent) +
+    "FFFFFFFF" +
+    (state.ble.textStopTime ? byteHex(50, 2) + "00" : "0000");
+
+  // 4 old project blocks (9 bytes each = 36 bytes) + 44 tail bytes = 96 total payload bytes
+  payload += "00".repeat(36);
+  payload += "00".repeat(44);
+  return ("C0C1C2C3" + payload.slice(0, 192) + "C4C5C6C7").toUpperCase();
+}
+
+function buildSettingsCommand() {
+  const hw = state.hw;
+  let payload =
+    byteHex(1, 4) +
+    byteHex(0, 2) +
+    byteHex(10, 2) +
+    byteHex(0, 2) +
+    byteHex(hw.r, 2) +
+    byteHex(hw.g, 2) +
+    byteHex(hw.b, 2) +
+    byteHex(3, 2) +
+    byteHex(1, 2) +
+    byteHex(0, 2);
+  if (state.ble.cmdNewType) {
+    payload += byteHex(hw.brightness, 2) + byteHex(5, 2) + byteHex(255, 2) + byteHex(6688, 4);
+  } else {
+    payload += "0000000000";
+  }
+  return ("00010203" + payload + "04050607").toUpperCase();
+}
+
+function buildDrawPointsCommand() {
+  const mapped = getMappedProjectorPoints();
+  const safePts = mapped.length ? mapped : [{ x: 0, y: 0, colorId: 0 }, { x: 0, y: 0, colorId: 0 }];
+  // cnfValus 15-byte header: [color, flow, grp, shape, dyn, spd, size, zoom, rotZ, rotX, rotY, moveX, moveY, playTime, txPointTime]
+  const cnf = [
+    0, 0, 0, 0,
+    state.fx.gradient > 0 ? 1 : 0,
+    state.fx.gradient,
+    50,
+    state.fx.zoom,
+    state.fx.rotZ,
+    0,
+    state.fx.rotY,
+    state.fx.moveX,
+    0
+  ];
+  let payload = "";
+  for (let i = 0; i < 15; i++) {
+    if (i <= 12) payload += byteHex(cnf[i] || 0, 2);
+    else if (i === 14 && state.ble.textStopTime) payload += byteHex(50, 2);
+    else payload += "00";
+  }
+  payload += "00"; // save_tag = 0
+  payload += byteHex(safePts.length, 4);
+
+  const lastIdx = safePts.length - 1;
+  for (let i = 0; i < safePts.length; i++) {
+    const pt = safePts[i];
+    const color = pt.colorId;
+    let low = 0;
+    if (!state.ble.cmdNewType) {
+      if (color === 0) low = 2;
+      else if (i === lastIdx || safePts[i + 1].colorId === 0) low = 3;
+      else low = 0;
+    }
+    if (state.ble.cmdNewType) {
+      payload += byteHex(pt.x, 4) + byteHex(pt.y, 4) + byteHex(color, 2) + packedNibbles(0, 0);
+    } else {
+      payload += byteHex(pt.x, 4) + byteHex(pt.y, 4) + packedNibbles(color, low);
+    }
+  }
+
+  if (state.ble.cmdNewType) {
+    return ("F0F1F200" + payload + checksum16(payload) + "F6F7").toUpperCase();
+  }
+  return ("F0F1F2F3" + payload + "F4F5F6F7").toUpperCase();
+}
+
+function buildScrollingTextCommand(text) {
+  const strokes = generateTextStrokes(text || "VECTRA", 0, 0.7, state.textColorId, false);
+  const pts = [];
+  for (const s of strokes) {
+    if (s.pts.length < 2) continue;
+    pts.push({ x: Math.round(s.pts[0].x * 400), y: Math.round(s.pts[0].y * 400), c: 0 });
+    for (const p of s.pts) {
+      pts.push({ x: Math.round(p.x * 400), y: Math.round(p.y * 400), c: s.colorId });
+    }
+  }
+  const safe = pts.length ? pts : [{ x: 0, y: 0, c: 0 }];
+  let payload = byteHex(safe.length, 4);
+  for (let i = 0; i < safe.length; i++) {
+    const p = safe[i];
+    const low = p.c === 0 ? 2 : (i === safe.length - 1 || safe[i + 1].c === 0 ? 3 : 0);
+    payload += byteHex(p.x, 4) + byteHex(p.y, 4) + packedNibbles(p.c, low);
+  }
+  return ("A0A1A2A3" + payload + "A4A5A6A7").toUpperCase();
+}
+
+// ============================================================================
+// 10. DUAL BLE TRANSPORT (CAPACITOR NATIVE APK + WEB BLE + SIMULATOR)
+// ============================================================================
+function detectBlePlatform() {
+  const badge = document.getElementById("bleTransportBadge");
+  if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.BluetoothLe) {
+    state.ble.mode = "capacitor";
+    badge.textContent = "Native Android BLE";
+  } else if (navigator.bluetooth) {
+    state.ble.mode = "webble";
+    badge.textContent = "Web Bluetooth";
+  } else {
+    state.ble.mode = "sim";
+    badge.textContent = "Simulator Ready";
+  }
+}
+
+async function connectLightElf() {
+  if (state.ble.simulating) {
+    logBle("Simulator active. Turn off Simulator to connect real hardware.");
+    return;
+  }
+  try {
+    if (state.ble.mode === "capacitor") {
+      const ble = window.Capacitor.Plugins.BluetoothLe;
+      await ble.initialize({ androidNeverForLocation: true });
+      logBle("Scanning for LightElf projector...");
+      const device = await ble.requestDevice({
+        optionalServices: UUID_PROFILES.map(p => p.service)
+      });
+      state.ble.deviceId = device.deviceId;
+      state.ble.deviceName = device.name || "Laser_Light";
+      logBle(`Connecting to ${state.ble.deviceName}...`);
+      await ble.connect({ deviceId: device.deviceId });
+
+      const svcRes = await ble.getServices({ deviceId: device.deviceId });
+      const found = matchProfileFromServices(svcRes.services || []);
+      state.ble.serviceUuid = found.service;
+      state.ble.writeUuid = found.write;
+      state.ble.notifyUuid = found.notify;
+
+      await ble.addListener("notification", ev => {
+        const hex = normalizeNotifyValue(ev.value);
+        onBleNotifyHex(hex);
+      });
+      await ble.startNotifications({
+        deviceId: device.deviceId,
+        service: found.service,
+        characteristic: found.notify
+      });
+      await performUnlockHandshake();
+    } else if (state.ble.mode === "webble") {
+      logBle("Requesting Web Bluetooth device...");
+      const device = await navigator.bluetooth.requestDevice({
+        acceptAllDevices: true,
+        optionalServices: UUID_PROFILES.map(p => p.service)
+      });
+      state.ble.deviceName = device.name || "Laser_Light";
+      const server = await device.gatt.connect();
+      state.ble.webServer = server;
+
+      let activeProf = UUID_PROFILES[0];
+      let svc = null;
+      for (const prof of UUID_PROFILES) {
+        try {
+          svc = await server.getPrimaryService(prof.service);
+          activeProf = prof;
+          break;
+        } catch (_) {}
+      }
+      if (!svc) throw new Error("LightElf FF00/FFE0 service not found on device.");
+      const notifyChar = await svc.getCharacteristic(activeProf.notify);
+      const writeChar = await svc.getCharacteristic(activeProf.write);
+      state.ble.webWriteChar = writeChar;
+      await notifyChar.startNotifications();
+      notifyChar.addEventListener("characteristicvaluechanged", ev => {
+        const dv = ev.target.value;
+        let hex = "";
+        for (let i = 0; i < dv.byteLength; i++) hex += byteHex(dv.getUint8(i), 2);
+        onBleNotifyHex(hex);
+      });
+      await performUnlockHandshake();
+    } else {
+      logBle("Browser BLE unavailable. Enabling Simulator mode—build the APK for native Android BLE.");
+      toggleSimulator();
+    }
+  } catch (err) {
+    logBle(`BLE Error: ${err.message || err}`);
+  }
+}
+
+function matchProfileFromServices(services) {
+  const uuids = services.map(s => (s.uuid || "").toLowerCase());
+  for (const prof of UUID_PROFILES) {
+    if (uuids.some(u => u.includes(prof.name))) return prof;
+  }
+  return UUID_PROFILES[0];
+}
+
+function normalizeNotifyValue(val) {
+  if (typeof val === "string") return val.replace(/\s+/g, "").toUpperCase();
+  if (val instanceof DataView) {
+    let h = "";
+    for (let i = 0; i < val.byteLength; i++) h += byteHex(val.getUint8(i), 2);
+    return h;
+  }
+  return "";
+}
+
+function onBleNotifyHex(hex) {
+  if (!hex) return;
+  state.ble.notifyBuffer += hex;
+  if (state.ble.notifyBuffer.includes("E4E5E6E7") || state.ble.notifyBuffer.includes("ECEDEEEF")) {
+    const raw = state.ble.notifyBuffer;
+    state.ble.notifyBuffer = "";
+    if (raw.length >= 24) {
+      const devType = parseInt(raw.slice(-14, -12), 16) || 0;
+      const ver = parseInt(raw.slice(-12, -10), 16) || 1;
+      state.ble.deviceType = devType;
+      state.ble.version = ver;
+      state.ble.cmdNewType = devType >= 3 || ver >= 0x30;
+      state.ble.textStopTime = (devType === 1 && ver >= 1) || (devType === 0 && ver >= 2) || devType >= 2;
+      logBle(`Unlocked! Type=${devType} Ver=0x${byteHex(ver, 2)} (${state.ble.cmdNewType ? "New" : "Legacy"} Proto)`);
+    }
+  }
+}
+
+async function performUnlockHandshake() {
+  const rand = [0x12, 0x7A, 0x34, 0x9C];
+  const qHex = buildQueryCommand(rand);
+  state.ble.notifyBuffer = "";
+  await writeHexPaced(qHex);
+  await sleep(160);
+  state.ble.connected = true;
+  updateBleUi();
+  logBle(`Connected to ${state.ble.deviceName}. Switching to Draw Mode...`);
+  await writeHexPaced(buildPowerCommand(true, state.ble.cmdNewType));
+  await sleep(60);
+  await writeHexPaced(buildModeCommand(8));
+  await sleep(60);
+  await pushFrameToLaser(true);
+}
+
+async function writeHexPaced(fullHex) {
+  if (state.ble.simulating) {
+    document.getElementById("hudTxState").textContent = `SIM TX ${fullHex.length / 2}B`;
+    return;
+  }
+  if (!state.ble.connected && !state.ble.webWriteChar && !state.ble.deviceId) return;
+
+  const chunkBytes = 20;
+  const chunkChars = chunkBytes * 2;
+  const totalChunks = Math.ceil(fullHex.length / chunkChars);
+
+  for (let i = 0; i < totalChunks; i++) {
+    const slice = fullHex.slice(i * chunkChars, (i + 1) * chunkChars);
+    document.getElementById("hudTxState").textContent = `TX ${i + 1}/${totalChunks}`;
+    if (state.ble.mode === "capacitor") {
+      const ble = window.Capacitor.Plugins.BluetoothLe;
+      await ble.writeWithoutResponse({
+        deviceId: state.ble.deviceId,
+        service: state.ble.serviceUuid,
+        characteristic: state.ble.writeUuid,
+        value: slice
+      });
+    } else if (state.ble.mode === "webble" && state.ble.webWriteChar) {
+      const bytes = new Uint8Array(slice.length / 2);
+      for (let b = 0; b < bytes.length; b++) bytes[b] = parseInt(slice.slice(b * 2, b * 2 + 2), 16);
+      if (state.ble.webWriteChar.writeValueWithoutResponse) {
+        await state.ble.webWriteChar.writeValueWithoutResponse(bytes);
+      } else {
+        await state.ble.webWriteChar.writeValue(bytes);
+      }
+    }
+    if (i < totalChunks - 1) await sleep(state.packetDelayMs);
+  }
+  document.getElementById("hudTxState").textContent = `Synced (${fullHex.length / 2}B)`;
+}
+
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+let syncDebounce = null;
+function scheduleBleSync() {
+  if (!state.ble.autoSync) return;
+  if (!state.ble.connected && !state.ble.simulating) return;
+  clearTimeout(syncDebounce);
+  syncDebounce = setTimeout(() => pushFrameToLaser(false), 90);
+}
+
+async function pushFrameToLaser(verbose) {
+  if (!state.ble.connected && !state.ble.simulating) {
+    if (verbose) logBle("Not connected. Connect LightElf or enable Simulator first.");
+    return;
+  }
+  if (state.ble.sending) { state.ble.pendingSync = true; return; }
+  state.ble.sending = true;
+  try {
+    const hex = buildDrawPointsCommand();
+    await writeHexPaced(hex);
+    if (verbose) logBle(`Sent ${state.compiledPoints.length} pts (${hex.length / 2} bytes)`);
+  } catch (err) {
+    logBle(`TX Error: ${err.message || err}`);
+  } finally {
+    state.ble.sending = false;
+    if (state.ble.pendingSync) {
+      state.ble.pendingSync = false;
+      pushFrameToLaser(false);
+    }
+  }
+}
+
+async function toggleBlackout() {
+  state.blackout = !state.blackout;
+  const btn = document.getElementById("btnBlackout");
+  btn.classList.toggle("active", state.blackout);
+  btn.textContent = state.blackout ? "LASER OFF" : "BLACKOUT";
+  if (state.ble.connected || state.ble.simulating) {
+    await writeHexPaced(buildPowerCommand(!state.blackout, state.ble.cmdNewType));
+    if (!state.blackout) await pushFrameToLaser(false);
+  }
+  logBle(state.blackout ? "EMERGENCY BLACKOUT ENGAGED (B0 00)" : "Laser output restored (B0 FF)");
+}
+
+async function toggleMusicMode() {
+  state.musicMode = !state.musicMode;
+  const btn = document.getElementById("btnMusicMode");
+  btn.classList.toggle("active", state.musicMode);
+  btn.textContent = state.musicMode ? "Music Mode: ON (Mic)" : "Music Mode: OFF";
+  await sendModeCommand();
+}
+
+async function sendModeCommand() {
+  if (!state.ble.connected && !state.ble.simulating) return;
+  await writeHexPaced(buildModeCommand(8));
+  logBle(`Mode updated (Music=${state.musicMode ? "ON" : "OFF"}, Mic=${state.soundPercent}%)`);
+}
+
+async function sendHardwareSettings() {
+  if (!state.ble.connected && !state.ble.simulating) {
+    logBle("Connect LightElf or enable Simulator to apply 00 settings.");
+    return;
+  }
+  await writeHexPaced(buildSettingsCommand());
+  logBle(`Applied hardware settings (Brightness=${state.hw.brightness}%, RGB=${state.hw.r}/${state.hw.g}/${state.hw.b})`);
+}
+
+async function sendFirmwareMarquee() {
+  const txt = document.getElementById("customTextInput").value.trim() || "WOCKHARDT";
+  if (!state.ble.connected && !state.ble.simulating) {
+    logBle("Connect LightElf or enable Simulator to send A0 Marquee.");
+    return;
+  }
+  const a0 = buildScrollingTextCommand(txt);
+  await writeHexPaced(a0);
+  await sleep(40);
+  await writeHexPaced(buildModeCommand(4)); // mode 4 = firmware scrolling text
+  logBle(`Sent A0 Firmware Marquee: "${txt}"`);
+}
+
+function resetFirmwareFx() {
+  state.fx = { rotZ: 0, rotY: 0, zoom: 0, moveX: 0, gradient: 0 };
+  ["valRotZ", "valRotY", "valZoom", "valMoveX", "valGrad"].forEach(id => {
+    document.getElementById(id).textContent = "0";
+  });
+  document.querySelectorAll("#pane-fx input[type='range']").forEach((el, idx) => {
+    if (idx < 5) el.value = 0;
+  });
+  scheduleBleSync();
+}
+
+function toggleSimulator() {
+  state.ble.simulating = !state.ble.simulating;
+  document.getElementById("btnSimBle").classList.toggle("active", state.ble.simulating);
+  document.getElementById("btnSimBle").textContent = state.ble.simulating ? "Simulator: ON" : "Simulator: OFF";
+  updateBleUi();
+  if (state.ble.simulating) {
+    logBle("LightElf Simulator enabled. Previewing live F0 packets.");
+    pushFrameToLaser(true);
+  }
+}
+
+function toggleAutoSync() {
+  state.ble.autoSync = !state.ble.autoSync;
+  document.getElementById("btnAutoSync").classList.toggle("active", state.ble.autoSync);
+  document.getElementById("btnAutoSync").textContent = state.ble.autoSync ? "Auto-Sync: ON" : "Auto-Sync: OFF";
+}
+
+function updateBleUi() {
+  const pill = document.getElementById("bleStatusPill");
+  if (state.ble.connected) {
+    pill.className = "pill connected";
+    pill.textContent = `BLE: ${state.ble.deviceName.slice(0, 10)}`;
+  } else if (state.ble.simulating) {
+    pill.className = "pill sim";
+    pill.textContent = "BLE: SIM";
+  } else {
+    pill.className = "pill";
+    pill.textContent = "BLE: OFF";
+  }
+}
+
+// ============================================================================
+// 11. WALL PROFILES, CUE PLAYLIST & BACKDROP CAMERA
+// ============================================================================
+function saveWallProfile() {
+  const name = document.getElementById("profileNameInput").value.trim() || `Wall ${Date.now().toString().slice(-3)}`;
+  const profiles = JSON.parse(localStorage.getItem("vectra_wall_profiles") || "[]");
+  profiles.push({
+    id: Date.now(),
+    name,
+    corners: state.corners.map(c => ({ ...c })),
+    safetyY: state.safetyY
+  });
+  localStorage.setItem("vectra_wall_profiles", JSON.stringify(profiles));
+  document.getElementById("profileNameInput").value = "";
+  renderWallProfiles();
+}
+
+function renderWallProfiles() {
+  const list = document.getElementById("savedProfilesList");
+  const profiles = JSON.parse(localStorage.getItem("vectra_wall_profiles") || "[]");
+  list.innerHTML = profiles.length ? "" : `<small style="color:var(--muted)">No saved wall profiles yet.</small>`;
+  profiles.forEach(p => {
+    const row = document.createElement("div");
+    row.className = "cue-item";
+    row.innerHTML = `
+      <div class="cue-meta"><div>${p.name}</div><small>Cutoff ${Math.round(p.safetyY * 100)}%</small></div>
+      <button class="btn" style="min-height:32px;padding:0 10px" onclick="loadWallProfile(${p.id})">Load</button>
+      <button class="btn danger" style="min-height:32px;padding:0 8px" onclick="deleteWallProfile(${p.id})">&times;</button>
+    `;
+    list.appendChild(row);
+  });
+}
+
+function loadWallProfile(id) {
+  const profiles = JSON.parse(localStorage.getItem("vectra_wall_profiles") || "[]");
+  const p = profiles.find(x => x.id === id);
+  if (!p) return;
+  state.corners = p.corners.map(c => ({ ...c }));
+  state.safetyY = p.safetyY;
+  scheduleBleSync();
+}
+
+function deleteWallProfile(id) {
+  const profiles = JSON.parse(localStorage.getItem("vectra_wall_profiles") || "[]").filter(x => x.id !== id);
+  localStorage.setItem("vectra_wall_profiles", JSON.stringify(profiles));
+  renderWallProfiles();
+}
+
+function addCurrentCue() {
+  const name = document.getElementById("cueNameInput").value.trim() || `Cue ${state.cues.length + 1}`;
+  const dur = +document.getElementById("cueDurSelect").value || 10;
+  state.cues.push({
+    id: Date.now(),
+    name,
+    durationSec: dur,
+    strokes: cloneStrokes(state.baseStrokes),
+    text: document.getElementById("customTextInput").value,
+    textMode: state.textMode,
+    fx: { ...state.fx }
+  });
+  document.getElementById("cueNameInput").value = "";
+  renderCueList();
+}
+
+function renderCueList() {
+  const box = document.getElementById("cueList");
+  box.innerHTML = state.cues.length ? "" : `<small style="color:var(--muted)">Add scenes above to build an auto-looping show.</small>`;
+  state.cues.forEach((c, idx) => {
+    const div = document.createElement("div");
+    div.className = "cue-item" + (idx === state.activeCueIdx ? " playing" : "");
+    div.innerHTML = `
+      <div class="cue-meta"><div>${idx + 1}. ${c.name}</div><small>${c.durationSec}s hold</small></div>
+      <button class="btn" style="min-height:32px;padding:0 9px" onclick="triggerCue(${idx})">Cue</button>
+      <button class="btn danger" style="min-height:32px;padding:0 8px" onclick="removeCue(${idx})">&times;</button>
+    `;
+    box.appendChild(div);
+  });
+}
+
+function triggerCue(idx) {
+  const c = state.cues[idx];
+  if (!c) return;
+  state.activeCueIdx = idx;
+  state.baseStrokes = cloneStrokes(c.strokes);
+  document.getElementById("customTextInput").value = c.text || "";
+  state.textMode = c.textMode || "none";
+  state.fx = { ...c.fx };
+  renderCueList();
+  rebuildComposite();
+}
+
+function removeCue(idx) {
+  state.cues.splice(idx, 1);
+  renderCueList();
+}
+
+function toggleShowPlayback() {
+  if (state.showPlaying) {
+    state.showPlaying = false;
+    clearTimeout(state.showTimer);
+    state.activeCueIdx = -1;
+    document.getElementById("btnPlayShow").textContent = "Play Show Loop";
+    renderCueList();
+    return;
+  }
+  if (!state.cues.length) {
+    logBle("Add at least 1 cue before playing a show.");
+    return;
+  }
+  state.showPlaying = true;
+  document.getElementById("btnPlayShow").textContent = "Stop Show Loop";
+  let idx = 0;
+  const step = () => {
+    if (!state.showPlaying || !state.cues.length) return;
+    triggerCue(idx % state.cues.length);
+    const wait = (state.cues[idx % state.cues.length].durationSec || 10) * 1000;
+    idx++;
+    state.showTimer = setTimeout(step, wait);
+  };
+  step();
+}
+
+function setBackdrop(mode) {
+  state.backdropMode = mode;
+  document.getElementById("btnBgGrid").classList.toggle("active", mode === "grid");
+  document.getElementById("btnBgCam").classList.toggle("active", mode === "camera");
+  const vid = document.getElementById("camVideo");
+  if (mode !== "camera" && state.cameraStream) {
+    state.cameraStream.getTracks().forEach(t => t.stop());
+    state.cameraStream = null;
+    vid.style.display = "none";
+  }
+}
+
+function handleBackdropPhoto(e) {
+  const f = e.target.files && e.target.files[0];
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = () => {
+    const im = new Image();
+    im.onload = () => { state.backdropImg = im; setBackdrop("photo"); };
+    im.src = r.result;
+  };
+  r.readAsDataURL(f);
+  e.target.value = "";
+}
+
+async function toggleLiveCamera() {
+  if (state.backdropMode === "camera") {
+    setBackdrop("grid");
+    return;
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: "environment" } },
+      audio: false
+    });
+    state.cameraStream = stream;
+    const vid = document.getElementById("camVideo");
+    vid.srcObject = stream;
+    vid.style.display = "block";
+    setBackdrop("camera");
+  } catch (err) {
+    logBle(`Camera unavailable: ${err.message || err}`);
+  }
+}
+
+// ============================================================================
+// 12. HARDWARE EXPORTS (.ILD FORMAT 5, .SVG, LIGHTELF F0 HEX)
+// ============================================================================
+function exportILDA() {
+  const pts = getMappedProjectorPoints();
+  const n = pts.length || 1;
+  // ILDA Format 5 (2D True Color): 32-byte header + 8 bytes per point + 32-byte end header
+  const buf = new ArrayBuffer(32 + n * 8 + 32);
+  const dv = new DataView(buf);
+  const writeHeader = (offset, count) => {
+    "ILDA".split("").forEach((ch, i) => dv.setUint8(offset + i, ch.charCodeAt(0)));
+    dv.setUint8(offset + 7, 5); // Format 5: 2D True Color
+    "VECTRA  ".split("").forEach((ch, i) => dv.setUint8(offset + 8 + i, ch.charCodeAt(0)));
+    "LASERMAP".split("").forEach((ch, i) => dv.setUint8(offset + 16 + i, ch.charCodeAt(0)));
+    dv.setUint16(offset + 24, count, false);
+    dv.setUint16(offset + 26, 0, false);
+    dv.setUint16(offset + 28, count ? 1 : 0, false);
+  };
+  writeHeader(0, n);
+  pts.forEach((p, i) => {
+    const off = 32 + i * 8;
+    const ix = Math.round((p.x / 400) * 32767);
+    const iy = Math.round((-p.y / 400) * 32767);
+    dv.setInt16(off, ix, false);
+    dv.setInt16(off + 2, iy, false);
+    dv.setUint8(off + 4, p.blank ? 0x40 : 0x00);
+    const col = LIGHTELF_COLORS.find(c => c.id === p.colorId) || { r: 0, g: 0, b: 0 };
+    dv.setUint8(off + 5, p.blank ? 0 : col.b);
+    dv.setUint8(off + 6, p.blank ? 0 : col.g);
+    dv.setUint8(off + 7, p.blank ? 0 : col.r);
+  });
+  writeHeader(32 + n * 8, 0);
+  downloadBlob(new Blob([buf], { type: "application/octet-stream" }), "vectra-projection.ild");
+}
+
+function exportSVG() {
+  const pts = getMappedProjectorPoints();
+  let paths = "";
+  let cur = [];
+  let curColor = "#ffffff";
+  const flush = () => {
+    if (cur.length >= 2) {
+      const d = cur.map((p, idx) => `${idx === 0 ? "M" : "L"}${(p.x + 400).toFixed(1)},${(p.y + 400).toFixed(1)}`).join(" ");
+      paths += `<path d="${d}" fill="none" stroke="${curColor}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+`;
+    }
+    cur = [];
+  };
+  for (const p of pts) {
+    if (p.blank) {
+      flush();
+    } else {
+      const col = LIGHTELF_COLORS.find(c => c.id === p.colorId);
+      curColor = col ? col.hex : "#ffffff";
+      cur.push(p);
+    }
+  }
+  flush();
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="800" height="800">
+<rect width="800" height="800" fill="#05070a"/>
+${paths}</svg>`;
+  downloadBlob(new Blob([svg], { type: "image/svg+xml" }), "vectra-mapped.svg");
+}
+
+async function copyLightElfHex() {
+  const hex = buildDrawPointsCommand();
+  try {
+    await navigator.clipboard.writeText(hex);
+    logBle(`Copied LightElf F0 hex (${hex.length / 2} bytes) to clipboard.`);
+  } catch (_) {
+    logBle(`F0 Hex (${hex.length / 2}B): ${hex.slice(0, 64)}...`);
+  }
+}
+
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// ============================================================================
+// 13. INTERACTIVE CANVAS RENDERER & POINTER TOUCH HANDLERS
+// ============================================================================
+const canvas = document.getElementById("stage");
+const ctx = canvas.getContext("2d");
+let dragTarget = null; // { type: 'corner', idx } | { type: 'safety' }
+
+function resizeCanvas() {
+  const wrap = document.getElementById("viewportWrap");
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = wrap.clientWidth || 360;
+  const h = wrap.clientHeight || 280;
+  canvas.width = Math.round(w * dpr);
+  canvas.height = Math.round(h * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+new ResizeObserver(resizeCanvas).observe(document.getElementById("viewportWrap"));
+window.addEventListener("resize", resizeCanvas);
+
+function setCanvasTool(tool) {
+  state.canvasTool = tool;
+  document.getElementById("toolMap").classList.toggle("active", tool === "map");
+  document.getElementById("toolErase").classList.toggle("active", tool === "erase");
+  document.getElementById("toolPaint").classList.toggle("active", tool === "paint");
+  const hints = {
+    map: "Drag C1–C4 corners to fit facade",
+    erase: "Tap any laser stroke to erase it",
+    paint: "Tap any laser stroke to recolor it"
+  };
+  document.getElementById("hudHint").textContent = hints[tool];
+}
+
+function selectCorner(idx) {
+  state.selectedCorner = idx;
+  for (let i = 0; i < 4; i++) {
+    document.getElementById(`selC${i}`).classList.toggle("active", i === idx);
+  }
+}
+
+function nudgeCorner(dx, dy) {
+  const c = state.corners[state.selectedCorner];
+  c.x = Math.max(0.02, Math.min(0.98, c.x + dx));
+  c.y = Math.max(0.02, Math.min(0.98, c.y + dy));
+  scheduleBleSync();
+}
+
+function resetCorners() {
+  state.corners = [
+    { x: 0.14, y: 0.16 },
+    { x: 0.86, y: 0.16 },
+    { x: 0.88, y: 0.80 },
+    { x: 0.12, y: 0.80 },
+  ];
+  state.safetyY = 0.88;
+  scheduleBleSync();
+}
+
+function toggleTracePreview() {
+  state.showBeamHead = !state.showBeamHead;
+  document.getElementById("valBeamHead").textContent = state.showBeamHead ? "ON" : "OFF";
+}
+
+canvas.addEventListener("pointerdown", e => {
+  const rect = canvas.getBoundingClientRect();
+  const nx = (e.clientX - rect.left) / rect.width;
+  const ny = (e.clientY - rect.top) / rect.height;
+
+  if (state.canvasTool === "erase" || state.canvasTool === "paint") {
+    handleStrokeTap(nx, ny);
+    return;
+  }
+
+  // Check corner handles (44px touch radius)
+  let bestIdx = -1, bestDist = 44;
+  state.corners.forEach((c, i) => {
+    const d = Math.hypot((c.x - nx) * rect.width, (c.y - ny) * rect.height);
+    if (d < bestDist) { bestDist = d; bestIdx = i; }
+  });
+  if (bestIdx >= 0) {
+    dragTarget = { type: "corner", idx: bestIdx };
+    selectCorner(bestIdx);
+    canvas.setPointerCapture(e.pointerId);
+    return;
+  }
+
+  // Check safety cutoff line
+  if (Math.abs((ny - state.safetyY) * rect.height) < 26) {
+    dragTarget = { type: "safety" };
+    canvas.setPointerCapture(e.pointerId);
+  }
+});
+
+canvas.addEventListener("pointermove", e => {
+  if (!dragTarget) return;
+  const rect = canvas.getBoundingClientRect();
+  const nx = Math.max(0.02, Math.min(0.98, (e.clientX - rect.left) / rect.width));
+  const ny = Math.max(0.02, Math.min(0.98, (e.clientY - rect.top) / rect.height));
+  if (dragTarget.type === "corner") {
+    state.corners[dragTarget.idx] = { x: nx, y: ny };
+  } else if (dragTarget.type === "safety") {
+    state.safetyY = ny;
+  }
+});
+
+canvas.addEventListener("pointerup", e => {
+  if (dragTarget) {
+    dragTarget = null;
+    scheduleBleSync();
+  }
+});
+
+function handleStrokeTap(nx, ny) {
+  const srcQuad = [{ x: -1, y: -1 }, { x: 1, y: -1 }, { x: 1, y: 1 }, { x: -1, y: 1 }];
+  const H = solveHomography(srcQuad, state.corners);
+  let bestStroke = -1, bestDist = 0.045;
+
+  state.baseStrokes.forEach((s, idx) => {
+    for (let i = 0; i < s.pts.length; i++) {
+      const wp = applyH(H, s.pts[i].x, s.pts[i].y);
+      const d = Math.hypot(wp.x - nx, wp.y - ny);
+      if (d < bestDist) { bestDist = d; bestStroke = idx; }
+    }
+  });
+
+  if (bestStroke >= 0) {
+    state.undoStack.push(cloneStrokes(state.baseStrokes));
+    if (state.canvasTool === "erase") {
+      state.baseStrokes.splice(bestStroke, 1);
+    } else if (state.canvasTool === "paint") {
+      state.baseStrokes[bestStroke].colorId = state.paintColorId;
+    }
+    rebuildComposite();
+  }
+}
+
+function renderLoop() {
+  const wrap = document.getElementById("viewportWrap");
+  const w = wrap.clientWidth || 360;
+  const h = wrap.clientHeight || 280;
+  ctx.clearRect(0, 0, w, h);
+
+  // 1. Backdrop
+  if (state.backdropMode === "photo" && state.backdropImg) {
+    ctx.globalAlpha = 0.55;
+    ctx.drawImage(state.backdropImg, 0, 0, w, h);
+    ctx.globalAlpha = 1;
+  } else if (state.backdropMode === "grid") {
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.08)";
+    ctx.lineWidth = 1;
+    const step = 28;
+    for (let x = 0; x < w; x += step) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+    for (let y = 0; y < h; y += step) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+  }
+
+  // 2. Perspective Quad Outline
+  const c = state.corners;
+  ctx.strokeStyle = "rgba(56, 189, 248, 0.42)";
+  ctx.setLineDash([5, 5]);
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(c[0].x * w, c[0].y * h);
+  ctx.lineTo(c[1].x * w, c[1].y * h);
+  ctx.lineTo(c[2].x * w, c[2].y * h);
+  ctx.lineTo(c[3].x * w, c[3].y * h);
+  ctx.closePath();
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // 3. Mapped Laser Beams
+  const pts = getMappedProjectorPoints();
+  if (!state.blackout && pts.length > 1) {
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    for (let i = 1; i < pts.length; i++) {
+      const p0 = pts[i - 1], p1 = pts[i];
+      if (p1.blank) continue;
+      const col = LIGHTELF_COLORS.find(item => item.id === p1.colorId);
+      const strokeCol = col ? col.hex : "#ffffff";
+      ctx.strokeStyle = strokeCol;
+      ctx.shadowColor = strokeCol;
+      ctx.shadowBlur = 8;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(p0.normX * w, p0.normY * h);
+      ctx.lineTo(p1.normX * w, p1.normY * h);
+      ctx.stroke();
+    }
+    ctx.shadowBlur = 0;
+
+    if (state.showBeamHead) {
+      state.beamPhase = (state.beamPhase + 3) % pts.length;
+      const hp = pts[state.beamPhase];
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.arc(hp.normX * w, hp.normY * h, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // 4. Safety Cutoff Line
+  const sy = state.safetyY * h;
+  ctx.strokeStyle = "rgba(239, 68, 68, 0.75)";
+  ctx.setLineDash([6, 4]);
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(0, sy); ctx.lineTo(w, sy);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = "rgba(239, 68, 68, 0.9)";
+  ctx.font = "bold 10px sans-serif";
+  ctx.fillText("SAFETY BLANKING CUTOFF", 10, sy - 5);
+
+  // 5. Corner Handles (in Map mode)
+  if (state.canvasTool === "map") {
+    c.forEach((pt, idx) => {
+      const px = pt.x * w, py = pt.y * h;
+      const active = idx === state.selectedCorner;
+      ctx.fillStyle = active ? "#38bdf8" : "rgba(17, 21, 30, 0.9)";
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(px, py, 13, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = active ? "#041019" : "#eef2ff";
+      ctx.font = "bold 11px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(`C${idx + 1}`, px, py);
+    });
+    ctx.textAlign = "left";
+    ctx.textBaseline = "alphabetic";
+  }
+
+  requestAnimationFrame(renderLoop);
+}
+
+// ============================================================================
+// 14. TABS, SWATCHES & INITIALIZATION
+// ============================================================================
+function switchTab(tabId) {
+  document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tabId));
+  document.querySelectorAll(".tab-pane").forEach(p => p.classList.toggle("active", p.id === `pane-${tabId}`));
+}
+
+function buildColorSwatches(containerId, currentId, onPick) {
+  const box = document.getElementById(containerId);
+  box.innerHTML = "";
+  LIGHTELF_COLORS.forEach(c => {
+    const btn = document.createElement("button");
+    btn.className = "swatch" + (c.id === currentId ? " active" : "");
+    btn.style.background = c.hex;
+    btn.textContent = c.name[0];
+    btn.onclick = () => {
+      box.querySelectorAll(".swatch").forEach(s => s.classList.remove("active"));
+      btn.classList.add("active");
+      onPick(c);
+    };
+    box.appendChild(btn);
+  });
+}
+
+window.addEventListener("DOMContentLoaded", () => {
+  detectBlePlatform();
+  buildColorSwatches("textColorSwatches", state.textColorId, c => {
+    state.textColorId = c.id;
+    document.getElementById("valTextColorName").textContent = c.name;
+    rebuildComposite();
+  });
+  buildColorSwatches("paintColorSwatches", state.paintColorId, c => {
+    state.paintColorId = c.id;
+    document.getElementById("valPaintColorName").textContent = c.name;
+  });
+  renderWallProfiles();
+  renderCueList();
+  resizeCanvas();
+  loadWockhardtPreset();
+  requestAnimationFrame(renderLoop);
+});
+</script>
+</body>
+</html>
